@@ -10,6 +10,16 @@
 ## Unreleased
 -->
 
+(unreleased)=
+
+## Unreleased
+
+### Fixes
+
+* Fix `Quantize.encode` producing infinity or NaN from finite input values when
+  intermediate scaling overflowed, including with `float16` data. {issue}`935`
+
+
 (release_0.18.0)=
 
 ## 0.18.0

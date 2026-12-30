@@ -70,7 +70,37 @@ class Quantize(Codec):
             exp = math.ceil(exp)
         bits = math.ceil(math.log2(10.0**-exp))
         scale = 2.0**bits
-        enc = np.around(scale * arr) / scale
+        info = np.finfo(arr.dtype)
+
+        # Keep the direct computation when the scale and all intermediate products
+        # fit in the input data type.
+        if float(info.tiny) <= scale <= float(info.max):
+            with np.errstate(over="ignore"):
+                scaled = scale * arr
+            if bits <= 0 or not np.isinf(scaled).any():
+                enc = np.around(scaled) / scale
+                return enc.astype(self.astype, copy=False)
+
+        # At and above this exponent, the spacing between floating-point values
+        # is at least the quantization step, so finite values are already on the grid.
+        limit = info.nmant - bits
+        if -bits <= info.minexp - info.nmant:
+            # The quantization step is no larger than the smallest subnormal value.
+            enc = arr.copy()
+        else:
+            unchanged = None
+            if limit < info.maxexp:
+                threshold = np.ldexp(np.array(1, dtype=arr.dtype.newbyteorder("=")), limit)
+                unchanged = np.abs(arr) >= threshold
+                if not unchanged.any():
+                    unchanged = None
+
+            work = arr if unchanged is None else np.where(unchanged, arr.dtype.type(0), arr)
+            # Scale by powers of two without converting the scale factor to arr's
+            # dtype, where it may overflow or underflow.
+            enc = np.ldexp(np.around(np.ldexp(work, bits)), -bits)
+            if unchanged is not None:
+                np.copyto(enc, arr, where=unchanged)
 
         # cast dtype
         return enc.astype(self.astype, copy=False)
